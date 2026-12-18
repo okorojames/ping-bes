@@ -1,0 +1,58 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum PingSource {
+  SCHEDULED
+  MANUAL
+}
+
+model MonitoredUrl {
+  id       String  @id @default(cuid())
+  name     String?
+  url      String  @unique
+  isActive Boolean @default(true)
+
+  lastCheckedAt      DateTime?
+  lastHttpStatus     Int?
+  lastResponseTimeMs Int?
+  lastSuccess        Boolean?
+
+  // Per-URL scheduling state.
+  nextPingAt          DateTime?
+  nextScheduledPingAt DateTime?
+  retryCount          Int       @default(0)
+
+  // Temporary lease used to avoid concurrent cron executions
+  // processing the same URL at the same time.
+  processingUntil DateTime?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  pingLogs PingLog[]
+
+  @@index([isActive, nextPingAt])
+  @@index([createdAt])
+}
+
+model PingLog {
+  id             String       @id @default(cuid())
+  monitoredUrlId String
+  monitoredUrl   MonitoredUrl @relation(fields: [monitoredUrlId], references: [id], onDelete: Cascade)
+
+  source         PingSource @default(SCHEDULED)
+  attemptNumber  Int        @default(1)
+  success        Boolean
+  httpStatus     Int?
+  responseTimeMs Int?
+  errorMessage   String?
+  createdAt      DateTime   @default(now())
+
+  @@index([monitoredUrlId, createdAt])
+}
